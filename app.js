@@ -87,6 +87,18 @@ function cloudMessage(err) {
 function cloudHost() {
   return String(CLOUD_URL).replace(/^https:\/\//, '').replace(/\/.*$/, '');
 }
+// O plano gratuito pausa o banco depois de uma semana sem consultas, e a pausa derruba o login.
+// Cada visita ao site registra atividade, inclusive com a aba aberta por horas.
+let cloudLastPing = Date.now();
+function cloudPing(force) {
+  if (!cloudReady()) return;
+  const now = Date.now();
+  if (!force && now - cloudLastPing < 30 * 60 * 1000) return;
+  cloudLastPing = now;
+  rpc('ak_public_state').catch(() => {});
+}
+document.addEventListener('visibilitychange', () => { if (!document.hidden) cloudPing(); });
+setInterval(() => cloudPing(), 6 * 60 * 60 * 1000);
 
 /* ---------- storage ---------- */
 const LS_RECORDS = 'ak-records-v1';

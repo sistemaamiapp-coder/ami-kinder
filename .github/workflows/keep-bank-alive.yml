@@ -1,0 +1,32 @@
+name: keep-bank-alive
+
+# O Supabase pausa projetos gratuitos após ~7 dias sem consultas, e a pausa derruba o login.
+# Este agendamento faz uma consulta leve 3x por dia, mesmo quando ninguém abre o site.
+
+on:
+  schedule:
+    - cron: '23 */8 * * *'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Consulta leve no banco de contas
+        env:
+          # URL e chave pública (publishable) do projeto: os mesmos valores já publicados em app.js.
+          CLOUD_URL: https://uanrqgnsrfvcxdwtenjy.supabase.co
+          CLOUD_KEY: sb_publishable_fG0B8csKs73RiZwcEQoOAg_zT_Jx2jE
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' --max-time 25 \
+            -X POST "$CLOUD_URL/rest/v1/rpc/ak_public_state" \
+            -H "apikey: $CLOUD_KEY" \
+            -H "Authorization: Bearer $CLOUD_KEY" \
+            -H 'Content-Type: application/json' \
+            -d '{}' || echo 000)
+          echo "http=$code"
+          if [ "$code" != "200" ]; then
+            echo "::warning::O banco de contas nao respondeu (HTTP $code). Abra o painel do Supabase e verifique se o projeto esta pausado."
+          fi
