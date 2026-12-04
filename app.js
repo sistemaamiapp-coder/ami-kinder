@@ -66,6 +66,27 @@ function cloudError(r) {
   };
   return (r && map[r.error]) || 'Não foi possível concluir. Tente novamente.';
 }
+// Explica por que o banco de contas não respondeu, em vez de culpar a internet.
+let authConnReason = '';
+function cloudMessage(err) {
+  const m = String((err && err.message) || err || '');
+  const status = /^cloud-(\d\d\d)$/.exec(m);
+  if (status) {
+    const code = status[1];
+    if (code === '401' || code === '403') return 'A chave do banco de contas não é aceita (' + code + '). Confirme a chave pública do projeto.';
+    if (code === '404') return 'As rotinas de login não existem no banco (' + code + '). Execute supabase-setup.sql no projeto.';
+    if (code[0] === '4') return 'O banco de contas recusou a requisição (' + code + ').';
+    if (code[0] === '5') return 'O banco de contas está fora do ar (' + code + '). Tente novamente em alguns minutos.';
+    return 'O banco de contas respondeu com erro ' + code + '.';
+  }
+  if (/failed to fetch|networkerror|load failed|err_/i.test(m)) {
+    return 'O endereço do banco de contas (' + cloudHost() + ') não respondeu. O projeto pode estar pausado ou excluído.';
+  }
+  return 'Não foi possível falar com o banco de contas.';
+}
+function cloudHost() {
+  return String(CLOUD_URL).replace(/^https:\/\//, '').replace(/\/.*$/, '');
+}
 
 /* ---------- storage ---------- */
 const LS_RECORDS = 'ak-records-v1';
@@ -94,6 +115,7 @@ function loadJSON(key, fallback) {
 let records = loadJSON(LS_RECORDS, []);
 let meta = loadJSON(LS_META, { next: 1 });
 let users = [];
+let usersLoadError = '';
 let settings = Object.assign({ ministry: 'Ministério Infantil', phoneRequired: true, userCanEdit: true, userCanDelete: false }, loadJSON(LS_SETTINGS, {}));
 let lessons = loadJSON(LS_LESSONS, {});
 let lessonTab = 'bercario';
@@ -227,7 +249,7 @@ function showAuth() {
   } else if (!cloudReady()) {
     $('#authNote').textContent = 'Banco de contas ainda não configurado neste site.';
   } else if (authConnError) {
-    $('#authNote').textContent = 'Sem conexão com o banco de contas. Verifique a internet e tente novamente.';
+    $('#authNote').textContent = authConnReason || 'Sem conexão com o banco de contas. Verifique a internet e tente novamente.';
   } else {
     $('#authNote').textContent = 'Sua conta funciona em qualquer aparelho ou navegador com internet.';
   }
@@ -297,9 +319,10 @@ $('#loginForm').addEventListener('submit', async (e) => {
     authHasUsers = true;
     enterApp();
     toast('Bem-vindo(a), ' + r.user.name + '!');
-  } catch {
+  } catch (e) {
     authConnError = true;
-    fail('Não foi possível conectar ao banco de contas. Verifique a internet.');
+    authConnReason = cloudMessage(e);
+    fail(authConnReason);
   } finally {
     btn.disabled = false;
   }
@@ -341,8 +364,10 @@ $('#setupForm').addEventListener('submit', async (e) => {
     enterApp();
     confetti($('#submitBtn'));
     toast('Administrador criado. Você já pode cadastrar a equipe em Administração.');
-  } catch {
-    fail(null, 'Não foi possível conectar ao banco de contas. Verifique a internet.');
+  } catch (err) {
+    authConnError = true;
+    authConnReason = cloudMessage(err);
+    fail(null, authConnReason);
   } finally {
     btn.disabled = false;
   }
@@ -789,14 +814,23 @@ $('#drawerOverlay').addEventListener('click', closeDrawer);
 
 /* ---------- admin ---------- */
 async function refreshUsers() {
-  if (!session || !cloudReady()) return false;
+  usersLoadError = '';
+  if (!session || !cloudReady()) {
+    usersLoadError = cloudReady() ? 'Sessão encerrada. Entre novamente.' : 'Banco de contas ainda não configurado neste site.';
+    return false;
+  }
   try {
     const r = await rpc('ak_admin_list', { p_token: session.token });
     if (r && r.ok) {
       users = (r.users || []).map(normalizeUser);
       return true;
     }
-  } catch {}
+    usersLoadError = cloudError(r);
+  } catch (e) {
+    usersLoadError = cloudMessage(e);
+    authConnError = true;
+    authConnReason = usersLoadError;
+  }
   return false;
 }
 async function openAdmin() {
@@ -846,6 +880,11 @@ function showUserList() {
 function renderUsers() {
   const me = currentUser();
   const admins = activeAdmins().length;
+  if (usersLoadError) {
+    $('#usersCount').textContent = '';
+    $('#usersList').innerHTML = '<p class="user-loading">' + esc(usersLoadError) + '</p>';
+    return;
+  }
   $('#usersCount').textContent = users.length + (users.length === 1 ? ' usuário' : ' usuários') + ' · ' + admins + (admins === 1 ? ' administrador ativo' : ' administradores ativos');
   $('#usersList').innerHTML = users.map((u) => {
     const self = me && u.id === me.id;
@@ -947,8 +986,8 @@ $('#userForm').addEventListener('submit', async (e) => {
     showUserList();
     enterApp();
     toast(u ? 'Usuário ' + name + ' atualizado.' : 'Usuário ' + name + ' criado com sucesso.');
-  } catch {
-    err.textContent = 'Não foi possível conectar ao banco de contas. Verifique a internet.';
+  } catch (err2) {
+    err.textContent = cloudMessage(err2);
   } finally {
     btn.disabled = false;
   }
@@ -970,8 +1009,8 @@ async function removeUser(id) {
     await refreshUsers();
     renderUsers();
     toast('Usuário ' + u.name + ' excluído.', { danger: true });
-  } catch {
-    toast('Não foi possível conectar ao banco de contas. Verifique a internet.', { danger: true });
+  } catch (err2) {
+    toast(cloudMessage(err2), { danger: true });
   }
 }
 
@@ -1514,8 +1553,10 @@ async function boot() {
       const st = await rpc('ak_public_state');
       authHasUsers = !!(st && st.hasUsers);
       authConnError = false;
-    } catch {
+      authConnReason = '';
+    } catch (e) {
       authConnError = true;
+      authConnReason = cloudMessage(e);
       authHasUsers = true;
     }
   } else {
