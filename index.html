@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=15">
+<link rel="stylesheet" href="styles.css?v=16">
 </head>
 <body>
 
@@ -256,6 +256,11 @@
         <h3>Nenhuma criança por aqui</h3>
         <p id="emptyMsg">Cadastre a primeira criança no formulário para gerar a etiqueta.</p>
       </div>
+      <div class="pager" id="pager" hidden>
+        <button class="btn btn-ghost btn-sm" id="pagePrev"><span aria-hidden="true">&#8592;</span> Anterior</button>
+        <span class="pager-info" id="pageInfo">1&#8211;50</span>
+        <button class="btn btn-ghost btn-sm" id="pageNext">Pr&#243;xima <span aria-hidden="true">&#8594;</span></button>
+      </div>
     </section>
     </div>
   </main>
@@ -412,6 +417,6 @@
 </div>
 <div id="print-root" aria-hidden="true"></div>
 <div id="reportRoot" aria-hidden="true"></div>
-<script src="app.js?v=15"></script>
+<script src="app.js?v=16"></script>
 </body>
 </html>

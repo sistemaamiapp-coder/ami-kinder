@@ -140,6 +140,8 @@ let adminOpen = false;
 let adminEditingId = null;
 const selected = new Set();
 const state = { query: '', filter: 'all', sort: 'recent' };
+const PAGE_SIZE = 50;
+let page = 0;
 const savedView = loadJSON(LS_VIEW, null);
 if (savedView) {
   if (['all', 'allergy', 'noallergy'].includes(savedView.filter)) state.filter = savedView.filter;
@@ -472,14 +474,32 @@ function rowHTML(r) {
     '<div class="row-actions">' + actions + '</div></article>';
 }
 
+function renderPager(total, pages) {
+  $('#pager').hidden = pages < 2;
+  if (pages < 2) return;
+  const from = page * PAGE_SIZE + 1;
+  $('#pageInfo').textContent = from + '–' + Math.min(from + PAGE_SIZE - 1, total) + ' de ' + total;
+  $('#pagePrev').disabled = page === 0;
+  $('#pageNext').disabled = page >= pages - 1;
+}
+
+function goPage(n) {
+  page = n;
+  render();
+  $('#rows').scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
 function render() {
   for (const id of [...selected]) if (!records.some((r) => r.id === id)) selected.delete(id);
   const list = filtered();
+  const pages = Math.ceil(list.length / PAGE_SIZE);
+  page = Math.min(Math.max(page, 0), Math.max(pages - 1, 0));
+  const shown = list.slice(page * PAGE_SIZE, page * PAGE_SIZE + PAGE_SIZE);
   const allergyCount = records.filter((r) => r.hasAllergy).length;
   $('#statTotal').textContent = records.length + (records.length === 1 ? ' criança' : ' crianças');
   $('#statAllergy').textContent = allergyCount + ' com alergia';
   $('#listCount').textContent = list.length + ' de ' + records.length + (records.length === 1 ? ' registro' : ' registros');
-  $('#rows').innerHTML = list.map(rowHTML).join('');
+  $('#rows').innerHTML = shown.map(rowHTML).join('');
   $('#emptyState').hidden = list.length > 0;
   $('#emptyMsg').textContent = records.length === 0
     ? 'Cadastre a primeira criança no formulário para gerar a etiqueta.'
@@ -489,6 +509,7 @@ function render() {
   $('#printAll').disabled = list.length === 0;
   $('#selCount').textContent = selected.size;
   $('#printSelected').disabled = selected.size === 0;
+  renderPager(list.length, pages);
 }
 
 /* ---------- drawer ---------- */
@@ -795,9 +816,11 @@ $('#quickChips').addEventListener('click', (e) => {
 });
 
 /* ---------- list events ---------- */
-$('#search').addEventListener('input', (e) => { state.query = e.target.value; render(); });
-$('#filterAllergy').addEventListener('change', (e) => { state.filter = e.target.value; saveView(); render(); });
-$('#sortBy').addEventListener('change', (e) => { state.sort = e.target.value; saveView(); render(); });
+$('#search').addEventListener('input', (e) => { state.query = e.target.value; page = 0; render(); });
+$('#filterAllergy').addEventListener('change', (e) => { state.filter = e.target.value; page = 0; saveView(); render(); });
+$('#sortBy').addEventListener('change', (e) => { state.sort = e.target.value; page = 0; saveView(); render(); });
+$('#pagePrev').addEventListener('click', () => goPage(page - 1));
+$('#pageNext').addEventListener('click', () => goPage(page + 1));
 
 $('#rows').addEventListener('click', (e) => {
   const row = e.target.closest('.row');
