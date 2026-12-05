@@ -4,13 +4,13 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Credenciamento AMi Kinder</title>
-<meta name="description" content="Cadastro de crianças e impressão de etiquetas 90×30 mm do ministério infantil AMi Kinder.">
+<meta name="description" content="Cadastro de crianças e impressão de etiquetas 100×30 mm do ministério infantil AMi Kinder.">
 <link rel="icon" type="image/jpeg" href="assets/ami-kinder.jpg">
 <link rel="apple-touch-icon" href="assets/ami-kinder.jpg">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=14">
+<link rel="stylesheet" href="styles.css?v=15">
 </head>
 <body>
 
@@ -241,6 +241,7 @@
       <div class="toolbar toolbar-print">
         <button class="btn btn-blue btn-sm" id="printSelected" disabled><span data-ico="printer"></span>Imprimir selecionadas <span class="count-pill" id="selCount">0</span></button>
         <button class="btn btn-ghost btn-sm" id="printAll"><span data-ico="printer"></span>Imprimir lista <span class="count-pill" id="allCount">0</span></button>
+        <label class="grid-toggle" for="sheetGrid" title="Desenha os 16 campos de borda escura do gabarito na folha A4"><input type="checkbox" id="sheetGrid"> Grade do gabarito</label>
       </div>
 
       <div class="example-banner" id="exampleBanner" hidden>
@@ -411,6 +412,6 @@
 </div>
 <div id="print-root" aria-hidden="true"></div>
 <div id="reportRoot" aria-hidden="true"></div>
-<script src="app.js?v=14"></script>
+<script src="app.js?v=15"></script>
 </body>
 </html>

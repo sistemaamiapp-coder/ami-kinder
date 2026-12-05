@@ -428,7 +428,7 @@ function filtered() {
   return list;
 }
 
-function labelHTML(r) {
+function labelHTML(r, style) {
   const phone = r.guardianPhone
     ? '<div class="label-phone">' + ICONS.phone + '<span>Tel.: ' + esc(r.guardianPhone) + '</span></div>'
     : '';
@@ -441,7 +441,7 @@ function labelHTML(r) {
   const allergy = r.hasAllergy
     ? '<div class="label-allergy">' + ICONS.warn + '<span>ALERGIA: ' + esc(r.allergyDesc) + '</span></div>'
     : '<div class="label-allergy none">' + ICONS.check + '<span>Sem alergias registradas</span></div>';
-  return '<div class="label">' +
+  return '<div class="label"' + (style ? ' style="' + style + '"' : '') + '>' +
     '<div class="label-top"><span class="label-brand">AMi KINDER</span><span class="label-tags">' + group + '<span class="label-code">' + esc(r.code) + '</span></span></div>' +
     '<div class="label-name">' + esc(r.childName) + '</div>' +
     '<div class="label-guardian">Resp.: ' + esc(r.guardianName) + ' (' + esc(relText(r)) + ')</div>' +
@@ -524,7 +524,7 @@ function openDrawer(id) {
     '<div class="detail"><small>Cadastrado em</small><strong>' + esc(fmtDate(r.createdAt)) + '</strong></div>' +
     '</div>' +
     '<div class="label-preview-wrap">' + labelHTML(r) + '</div>' +
-    '<p class="preview-note">Tamanho real: 90 × 30 mm. Na impressora, use papel 90×30 mm (o navegador já define o tamanho da página).</p>' +
+    '<p class="preview-note">Tamanho real: 100 × 30 mm. A impressão sai em folha A4 com 16 campos (2 × 8), no formato do gabarito.</p>' +
     '<div class="drawer-actions">' + actions + '</div>';
   $('#drawer').classList.add('open');
   $('#drawerOverlay').classList.add('show');
@@ -538,12 +538,40 @@ function closeDrawer() {
 }
 
 /* ---------- print ---------- */
+// Medidas do gabarito "etiquetas_100x30mm_A4_borda_escura.pdf": A4 com 2 colunas × 8 linhas,
+// campo de 100×30 mm, margens laterais 2,5 mm, superior/inferior 11 mm, vão de 5 mm.
+const SHEET = { perPage: 16, cols: 2, x0: 2.5, y0: 11, pitchX: 105, pitchY: 35 };
+
+function sheetCellPos(i) {
+  return { x: SHEET.x0 + (i % SHEET.cols) * SHEET.pitchX, y: SHEET.y0 + Math.floor(i / SHEET.cols) * SHEET.pitchY };
+}
+
+function sheetsHTML(list, grid) {
+  let html = '';
+  for (let p = 0; p < list.length; p += SHEET.perPage) {
+    let cells = '';
+    if (grid) {
+      for (let i = 0; i < SHEET.perPage; i++) {
+        const c = sheetCellPos(i);
+        cells += '<div class="sheet-cell" style="left:' + c.x + 'mm;top:' + c.y + 'mm"></div>';
+      }
+    }
+    let labels = '';
+    for (let i = 0; i < SHEET.perPage && p + i < list.length; i++) {
+      const c = sheetCellPos(i);
+      labels += labelHTML(list[p + i], 'left:' + c.x + 'mm;top:' + c.y + 'mm');
+    }
+    html += '<div class="label-sheet' + (grid ? ' has-grid' : '') + '">' + cells + labels + '</div>';
+  }
+  return html;
+}
+
 function printRecords(list) {
   if (!list.length) {
     toast('Nenhuma etiqueta para imprimir.', { danger: true });
     return;
   }
-  $('#print-root').innerHTML = list.map(labelHTML).join('');
+  $('#print-root').innerHTML = sheetsHTML(list, $('#sheetGrid').checked);
   window.print();
 }
 

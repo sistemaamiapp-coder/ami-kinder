@@ -211,6 +211,8 @@ input.invalid,textarea.invalid,select.invalid{border-color:#e0453a!important;box
 .search-wrap input{width:100%;border:1.5px solid #cfe3c0;border-radius:12px;background:#fff;padding:10px 12px 10px 35px;font-size:.88rem;font-weight:600}
 .toolbar select{border:1.5px solid #cfe3c0;border-radius:12px;background:#fff;padding:10px 10px;font-size:.82rem;font-weight:700;color:var(--ink)}
 .toolbar-print{margin-bottom:14px}
+.grid-toggle{display:flex;align-items:center;gap:6px;font-size:.74rem;font-weight:800;color:var(--muted);background:var(--paper);border:1.5px solid var(--line);border-radius:999px;padding:5px 12px;cursor:pointer;user-select:none}
+.grid-toggle input{accent-color:var(--green-700);width:14px;height:14px;cursor:pointer}
 
 .example-banner{display:flex;align-items:center;gap:10px;background:#fff6dd;border:1.5px solid #f3d478;border-radius:13px;padding:10px 14px;margin-bottom:14px;color:#7a5200;font-size:.8rem;font-weight:700}
 .example-banner svg{width:18px;height:18px;flex:none;color:var(--amber)}
@@ -350,9 +352,9 @@ input.invalid,textarea.invalid,select.invalid{border-color:#e0453a!important;box
 .admin-note{margin-top:14px;color:var(--muted);font-size:.72rem;font-weight:700}
 #tabSettings .btn-primary{flex:none;margin-top:4px}
 
-/* ---------- label 90x30mm ---------- */
+/* ---------- label 100x30mm ---------- */
 .label{
-  width:90mm;height:30mm;background:#fff;color:#111;
+  width:100mm;height:30mm;background:#fff;color:#111;
   border:.35mm solid var(--green-900);border-radius:1.6mm;
   padding:1.6mm 2.6mm;box-sizing:border-box;overflow:hidden;
   display:flex;flex-direction:column;justify-content:space-between;
@@ -528,15 +530,23 @@ input.invalid,textarea.invalid,select.invalid{border-color:#e0453a!important;box
   .rpt-foot{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #dbead0;padding-top:6px;font-size:8.5px;color:#555;font-weight:700}
 }
 
-/* ---------- print: etiqueta 90x30mm ---------- */
-@page{size:90mm 30mm;margin:0}
+/* ---------- print: folha A4 de etiquetas 100x30mm (gabarito) ---------- */
+/* size/margin definidos aqui já selecionam A4 retrato sem margem na janela de impressão — nada a configurar. */
+@page{size:A4 portrait;margin:0}
 @media print{
   body::before,body::after{display:none}
-  body{background:#fff}
+  html,body{background:#fff;margin:0!important;padding:0!important}
   body > *:not(#print-root):not(#reportRoot){display:none!important}
   #print-root{display:block!important}
   #reportRoot{display:block!important}
   body.printing-report #print-root{display:none!important}
-  .label{border-radius:0;margin:0;break-after:page;page-break-after:always}
-  .label:last-child{break-after:auto;page-break-after:auto}
+  .label-sheet{
+    position:relative;width:210mm;height:296mm;overflow:hidden;
+    background:#fff;break-after:page;page-break-after:always;
+    -webkit-print-color-adjust:exact;print-color-adjust:exact;
+  }
+  .label-sheet:last-child{break-after:auto;page-break-after:auto}
+  .label-sheet .label{position:absolute;margin:0;border-radius:0;break-inside:avoid;page-break-inside:avoid}
+  .label-sheet.has-grid .label{border-color:#333}
+  .sheet-cell{position:absolute;width:100mm;height:30mm;box-sizing:border-box;border:.28mm solid #333}
 }
