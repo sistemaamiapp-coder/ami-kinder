@@ -350,28 +350,28 @@ input.invalid,textarea.invalid,select.invalid{border-color:#e0453a!important;box
 .admin-note{margin-top:14px;color:var(--muted);font-size:.72rem;font-weight:700}
 #tabSettings .btn-primary{flex:none;margin-top:4px}
 
-/* ---------- label 80x57mm ---------- */
+/* ---------- label 100x30mm ---------- */
 .label{
-  width:80mm;height:57mm;background:#fff;color:#111;
+  width:100mm;height:30mm;background:#fff;color:#111;
   border:.35mm solid var(--green-900);border-radius:1.6mm;
-  padding:3mm 3.5mm;box-sizing:border-box;overflow:hidden;
+  padding:1.6mm 2.6mm;box-sizing:border-box;overflow:hidden;
   display:flex;flex-direction:column;justify-content:space-between;
   font-family:"Nunito",system-ui,sans-serif;
 }
 .label-top{display:flex;justify-content:space-between;align-items:center;gap:2mm}
-.label-tags{display:flex;align-items:center;gap:2mm}
-.label-group{font-size:2.8mm;font-weight:900;letter-spacing:.15mm;text-transform:uppercase;border:.3mm solid var(--orange);border-radius:1.2mm;padding:.35mm 1.8mm;color:#8a4b00}
-.label-brand{font-size:3mm;font-weight:900;letter-spacing:.4mm;color:var(--green-700)}
-.label-code{font-family:ui-monospace,Consolas,monospace;font-size:3.2mm;font-weight:700;border:.3mm solid var(--green-700);border-radius:1.2mm;padding:.3mm 2mm;color:var(--green-900)}
-.label-name{font-size:6.2mm;font-weight:900;text-transform:uppercase;line-height:1.05;overflow:hidden;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;color:#111}
-.label-guardian{font-size:3.3mm;font-weight:700;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.label-phone{display:flex;align-items:center;gap:1.6mm;font-size:3.3mm;font-weight:800;color:#222;white-space:nowrap;overflow:hidden}
-.label-phone svg{width:3.4mm;height:3.4mm;flex:none;color:var(--green-700)}
-.label-food{display:flex;align-items:center;gap:1.6mm;font-size:3.1mm;font-weight:900;color:#8a4b00;line-height:1.15;max-height:8.4mm;overflow:hidden}
-.label-food svg{width:3.6mm;height:3.6mm;flex:none;color:var(--orange)}
+.label-tags{display:flex;align-items:center;gap:1.4mm}
+.label-group{font-size:2.2mm;font-weight:900;letter-spacing:.15mm;text-transform:uppercase;border:.3mm solid var(--orange);border-radius:1mm;padding:.25mm 1.4mm;color:#8a4b00}
+.label-brand{font-size:2.4mm;font-weight:900;letter-spacing:.35mm;color:var(--green-700)}
+.label-code{font-family:ui-monospace,Consolas,monospace;font-size:2.6mm;font-weight:700;border:.3mm solid var(--green-700);border-radius:1mm;padding:.2mm 1.6mm;color:var(--green-900)}
+.label-name{font-size:4.1mm;font-weight:900;text-transform:uppercase;line-height:1.1;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;color:#111}
+.label-guardian{font-size:2.7mm;font-weight:700;color:#333;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.label-phone{display:flex;align-items:center;gap:1.2mm;font-size:2.7mm;font-weight:800;color:#222;white-space:nowrap;overflow:hidden}
+.label-phone svg{width:2.8mm;height:2.8mm;flex:none;color:var(--green-700)}
+.label-food{display:flex;align-items:center;gap:1.4mm;font-size:2.6mm;font-weight:900;color:#8a4b00;line-height:1.15;max-height:6.4mm;overflow:hidden}
+.label-food svg{width:3mm;height:3mm;flex:none;color:var(--orange)}
 .label-food span{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
-.label-allergy{display:flex;align-items:center;gap:1.6mm;font-size:3.3mm;font-weight:900;color:var(--red-dark);line-height:1.15;max-height:8.4mm;overflow:hidden}
-.label-allergy svg{width:3.6mm;height:3.6mm;flex:none}
+.label-allergy{display:flex;align-items:center;gap:1.4mm;font-size:2.7mm;font-weight:900;color:var(--red-dark);line-height:1.15;max-height:6.4mm;overflow:hidden}
+.label-allergy svg{width:3mm;height:3mm;flex:none}
 .label-allergy span{overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical}
 .label-allergy.none{color:var(--green-700);font-weight:800}
 
@@ -528,8 +528,8 @@ input.invalid,textarea.invalid,select.invalid{border-color:#e0453a!important;box
   .rpt-foot{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #dbead0;padding-top:6px;font-size:8.5px;color:#555;font-weight:700}
 }
 
-/* ---------- print: etiqueta 80x57mm ---------- */
-@page{size:80mm 57mm;margin:0}
+/* ---------- print: etiqueta 100x30mm ---------- */
+@page{size:100mm 30mm;margin:0}
 @media print{
   body::before,body::after{display:none}
   body{background:#fff}

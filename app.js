@@ -524,7 +524,7 @@ function openDrawer(id) {
     '<div class="detail"><small>Cadastrado em</small><strong>' + esc(fmtDate(r.createdAt)) + '</strong></div>' +
     '</div>' +
     '<div class="label-preview-wrap">' + labelHTML(r) + '</div>' +
-    '<p class="preview-note">Tamanho real: 80 × 57 mm. Na impressora, use papel 80×57 mm (o navegador já define o tamanho da página).</p>' +
+    '<p class="preview-note">Tamanho real: 100 × 30 mm. Na impressora, use papel 100×30 mm (o navegador já define o tamanho da página).</p>' +
     '<div class="drawer-actions">' + actions + '</div>';
   $('#drawer').classList.add('open');
   $('#drawerOverlay').classList.add('show');
