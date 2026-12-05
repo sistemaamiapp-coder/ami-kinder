@@ -350,9 +350,9 @@ input.invalid,textarea.invalid,select.invalid{border-color:#e0453a!important;box
 .admin-note{margin-top:14px;color:var(--muted);font-size:.72rem;font-weight:700}
 #tabSettings .btn-primary{flex:none;margin-top:4px}
 
-/* ---------- label 100x30mm ---------- */
+/* ---------- label 90x30mm ---------- */
 .label{
-  width:100mm;height:30mm;background:#fff;color:#111;
+  width:90mm;height:30mm;background:#fff;color:#111;
   border:.35mm solid var(--green-900);border-radius:1.6mm;
   padding:1.6mm 2.6mm;box-sizing:border-box;overflow:hidden;
   display:flex;flex-direction:column;justify-content:space-between;
@@ -528,8 +528,8 @@ input.invalid,textarea.invalid,select.invalid{border-color:#e0453a!important;box
   .rpt-foot{display:flex;justify-content:space-between;gap:10px;border-top:1px solid #dbead0;padding-top:6px;font-size:8.5px;color:#555;font-weight:700}
 }
 
-/* ---------- print: etiqueta 100x30mm ---------- */
-@page{size:100mm 30mm;margin:0}
+/* ---------- print: etiqueta 90x30mm ---------- */
+@page{size:90mm 30mm;margin:0}
 @media print{
   body::before,body::after{display:none}
   body{background:#fff}
