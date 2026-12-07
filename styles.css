@@ -72,6 +72,10 @@ svg{display:block}
 .stat{background:#e7f4da;border:1px solid #cfe6bb;color:var(--green-900);border-radius:999px;padding:7px 14px;font-weight:800;font-size:.78rem;white-space:nowrap}
 .stat-allergy{background:#fdeaea;border-color:#f5c6c6;color:var(--red-dark)}
 .user-area{display:flex;align-items:center;gap:8px;flex:none}
+.sync-note{border-radius:999px;padding:5px 12px;font-size:.72rem;font-weight:800;white-space:nowrap;border:1px solid}
+.sync-note.ok{background:#e7f4da;border-color:#cfe6bb;color:var(--green-900)}
+.sync-note.bad{background:#fdeaea;border-color:#f5c6c6;color:var(--red-dark)}
+.sync-note.off{background:#f4f4f4;border-color:#e2e2e2;color:var(--muted)}
 .user-chip{display:flex;align-items:center;gap:8px;background:#f1f8e9;border:1px solid var(--line);border-radius:999px;padding:4px 12px 4px 5px}
 .avatar{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:900;font-size:.72rem;background:linear-gradient(135deg,var(--green-600),var(--leaf));flex:none}
 .avatar.av-admin{background:linear-gradient(135deg,var(--purple),#b07cf7)}
@@ -415,6 +419,7 @@ input.invalid,textarea.invalid,select.invalid{border-color:#e0453a!important;box
   .brand h1{font-size:1rem}
   .brand small{display:none}
   .user-meta{display:none}
+  .sync-note{display:none}
   .user-chip{padding:4px}
   .admin-btn-text{display:none}
   #adminBtn{padding:8px 10px}

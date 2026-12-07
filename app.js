@@ -85,7 +85,7 @@ function cloudMessage(err) {
   return 'Não foi possível falar com o banco de contas.';
 }
 function cloudHost() {
-  return String(CLOUD_URL).replace(/^https:\/\//, '').replace(/\/.*$/, '');
+  return String(CLOUD_URL).replace(/^https?:\/\//, '').replace(/\/.*$/, '');
 }
 // O plano gratuito pausa o banco depois de uma semana sem consultas, e a pausa derruba o login.
 // Cada visita ao site registra atividade, inclusive com a aba aberta por horas.
@@ -97,7 +97,7 @@ function cloudPing(force) {
   cloudLastPing = now;
   rpc('ak_public_state').catch(() => {});
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) cloudPing(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { cloudPing(); syncRound(); } });
 setInterval(() => cloudPing(), 6 * 60 * 60 * 1000);
 
 /* ---------- storage ---------- */
@@ -108,6 +108,7 @@ const LS_SESSION = 'ak-session-v1';
 const LS_SETTINGS = 'ak-settings-v1';
 const LS_VIEW = 'ak-view-v1';
 const LS_LESSONS = 'ak-lessons-v1';
+const LS_DELETED = 'ak-deleted-v1';
 const REL = { pai: 'Pai', mae: 'Mãe', outros: 'Outros' };
 const GROUPS = {
   bercario: { label: 'Berçário', ages: '0 a 3 anos' },
@@ -130,6 +131,7 @@ let users = [];
 let usersLoadError = '';
 let settings = Object.assign({ ministry: 'Ministério Infantil', phoneRequired: true, userCanEdit: true, userCanDelete: false }, loadJSON(LS_SETTINGS, {}));
 let lessons = loadJSON(LS_LESSONS, {});
+let deleted = loadJSON(LS_DELETED, {});
 let lessonTab = 'bercario';
 let session = loadJSON(LS_SESSION, null);
 let authHasUsers = true;
@@ -151,10 +153,194 @@ if (savedView) {
 function saveRecords() {
   localStorage.setItem(LS_RECORDS, JSON.stringify(records));
   localStorage.setItem(LS_META, JSON.stringify(meta));
+  localStorage.setItem(LS_DELETED, JSON.stringify(deleted));
+  queueSync();
 }
-function saveSettings() { localStorage.setItem(LS_SETTINGS, JSON.stringify(settings)); }
-function saveLessons() { localStorage.setItem(LS_LESSONS, JSON.stringify(lessons)); }
+function saveSettings() {
+  if (!applyingRemote) settings.updatedAt = Date.now();
+  localStorage.setItem(LS_SETTINGS, JSON.stringify(settings));
+  queueSync();
+}
+function saveLessons() {
+  localStorage.setItem(LS_LESSONS, JSON.stringify(lessons));
+  localStorage.setItem(LS_DELETED, JSON.stringify(deleted));
+  queueSync();
+}
 function saveView() { localStorage.setItem(LS_VIEW, JSON.stringify({ filter: state.filter, sort: state.sort })); }
+
+/* ---------- sincronização ---------- */
+// Cadastros, ajustes e lições formam um documento único no banco: o que um computador
+// grava aparece nos outros. O localStorage virou cache — abre rápido e mantém a lista
+// na tela se a internet cair.
+const SYNC_EVERY = 15 * 1000;
+const TOMBSTONE_TTL = 60 * 24 * 3600 * 1000;
+let cloudRev = null;
+let syncBusy = false;
+let syncTimer = 0;
+let syncDebounce = 0;
+let applyingRemote = false;
+let syncOfflineMsg = '';
+
+function syncOn() { return cloudReady() && !!(session && session.token); }
+function syncDoc() { return { records: records, settings: settings, lessons: lessons, deleted: deleted }; }
+function stampOf(x) {
+  const v = x && (x.updatedAt || x.at || x.createdAt);
+  return typeof v === 'number' ? v : Date.parse(v || '') || 0;
+}
+function docKey(doc) {
+  const r = (doc.records || []).map((x) => x.id + ':' + stampOf(x)).sort().join('|');
+  const l = Object.keys(doc.lessons || {}).sort().map((k) => k + ':' + stampOf(doc.lessons[k])).join('|');
+  const d = Object.keys(doc.deleted || {}).sort().map((k) => k + ':' + doc.deleted[k]).join('|');
+  return r + '#' + stampOf(doc.settings) + '#' + l + '#' + d;
+}
+function sameChild(a, b) {
+  const pa = phoneDigits(a.guardianPhone);
+  if (!pa || pa !== phoneDigits(b.guardianPhone)) return false;
+  if (!String(a.childName || '').trim() || !String(b.childName || '').trim()) return false;
+  return nameKey(a) === nameKey(b);
+}
+function nameKey(r) {
+  return String(r.childName || '').trim().toLowerCase() + '|' + String(r.guardianName || '').trim().toLowerCase();
+}
+function mergeDocs(local, remote) {
+  const now = Date.now();
+  const gone = Object.assign({}, remote.deleted || {}, local.deleted || {});
+  const byId = new Map();
+  for (const r of (remote.records || []).concat(local.records || [])) {
+    if (!r || !r.id) continue;
+    const prev = byId.get(r.id);
+    if (!prev || stampOf(r) >= stampOf(prev)) byId.set(r.id, r);
+  }
+  const list = [];
+  for (const r of byId.values()) {
+    if ((gone[r.id] || 0) > stampOf(r)) continue;
+    const dupIndex = list.findIndex((x) => sameChild(x, r));
+    if (dupIndex < 0) { list.push(r); continue; }
+    // a mesma criança cadastrada em duas máquinas vira um registro só,
+    // ficando o código e o identificador da mais antiga
+    const dup = list[dupIndex];
+    const newer = stampOf(r) > stampOf(dup) ? r : dup;
+    const kept = Object.assign({}, dup, newer);
+    kept.id = dup.id;
+    kept.code = dup.code;
+    kept.updatedAt = now;
+    list[dupIndex] = kept;
+    gone[newer === dup ? r.id : dup.id] = now;
+  }
+  list.sort((a, b) => stampOf(b) - stampOf(a));
+  const outLessons = {};
+  const groups = Object.keys(local.lessons || {}).concat(Object.keys(remote.lessons || {}));
+  for (const g of new Set(groups)) {
+    const a = (local.lessons || {})[g];
+    const b = (remote.lessons || {})[g];
+    const pick = !a ? b : !b ? a : stampOf(a) >= stampOf(b) ? a : b;
+    if ((gone['lesson:' + g] || 0) > stampOf(pick)) continue;
+    outLessons[g] = pick;
+  }
+  const outSettings = stampOf(local.settings) >= stampOf(remote.settings)
+    ? Object.assign({}, remote.settings, local.settings)
+    : Object.assign({}, local.settings, remote.settings);
+  const outDeleted = {};
+  for (const k of Object.keys(gone)) if (gone[k] > now - TOMBSTONE_TTL) outDeleted[k] = gone[k];
+  return { records: list, settings: outSettings, lessons: outLessons, deleted: outDeleted };
+}
+function applyDoc(doc) {
+  const before = docKey(syncDoc());
+  applyingRemote = true;
+  if (Array.isArray(doc.records)) records = doc.records;
+  settings = Object.assign({}, settings, doc.settings || {});
+  lessons = doc.lessons || {};
+  deleted = doc.deleted || {};
+  saveRecords();
+  saveSettings();
+  saveLessons();
+  applyingRemote = false;
+  if (docKey(syncDoc()) !== before) {
+    render();
+    renderLesson();
+  }
+  setSyncNote();
+}
+function setSyncNote(msg) {
+  if (msg) syncOfflineMsg = msg;
+  const el = $('#syncNote');
+  if (!el) return;
+  if (!syncOn()) {
+    el.className = 'sync-note off';
+    el.textContent = 'Salvo neste computador';
+    return;
+  }
+  if (syncOfflineMsg) {
+    el.className = 'sync-note bad';
+    el.textContent = syncOfflineMsg;
+    return;
+  }
+  const t = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  el.className = 'sync-note ok';
+  el.textContent = 'Sincronizado às ' + t;
+}
+async function syncRound() {
+  if (!syncOn() || syncBusy) return;
+  syncBusy = true;
+  try {
+    for (let attempt = 0; attempt < 2; attempt++) {
+      const g = await rpc('ak_state_get', { p_token: session.token });
+      if (!g || !g.ok) {
+        setSyncNote(g && g.error === 'forbidden' ? 'Sem permissão para sincronizar' : 'Não foi possível ler o banco');
+        return;
+      }
+      cloudRev = g.rev;
+      const merged = mergeDocs(syncDoc(), g.payload);
+      if (docKey(merged) !== docKey(g.payload)) {
+        const p = await rpc('ak_state_put', { p_token: session.token, p_payload: merged, p_rev: g.rev });
+        if (p && p.ok) {
+          cloudRev = p.rev;
+          applyDoc(merged);
+          syncOfflineMsg = '';
+          return;
+        }
+        if (p && p.error === 'conflito') {
+          cloudRev = p.rev;
+          applyDoc(mergeDocs(syncDoc(), p.payload));
+          continue;
+        }
+        setSyncNote('O banco recusou o salvamento');
+        return;
+      }
+      applyDoc(g.payload);
+      syncOfflineMsg = '';
+      return;
+    }
+  } catch (e) {
+    setSyncNote(/cloud-404/.test(String(e && e.message)) ? 'Sincronização ainda não instalada no banco' : cloudMessage(e));
+  } finally {
+    syncBusy = false;
+  }
+}
+function queueSync(delay) {
+  if (!syncOn() || applyingRemote) return;
+  clearTimeout(syncDebounce);
+  syncDebounce = setTimeout(syncRound, delay || 1200);
+}
+function startSync() {
+  stopSync();
+  if (!syncOn()) {
+    seedIfNeeded();
+    setSyncNote();
+    render();
+    return;
+  }
+  syncTimer = setInterval(() => { if (!document.hidden) syncRound(); }, SYNC_EVERY);
+  syncRound().then(() => {
+    if (!records.length) seedIfNeeded();
+    setSyncNote();
+  });
+}
+function stopSync() {
+  if (syncTimer) clearInterval(syncTimer);
+  syncTimer = 0;
+  clearTimeout(syncDebounce);
+}
 function uid() {
   return (crypto.randomUUID && crypto.randomUUID()) || 'id-' + Date.now() + '-' + Math.random().toString(36).slice(2);
 }
@@ -185,7 +371,26 @@ function activeAdmins() { return users.filter((u) => u.role === 'admin' && u.act
 function initials(name) {
   return name.trim().split(/\s+/).map((p) => p[0]).slice(0, 2).join('').toUpperCase() || '?';
 }
-function nextCode() { return 'AK-' + String(meta.next).padStart(3, '0'); }
+function localCode() {
+  let n = meta.next || 1;
+  let code = '';
+  do {
+    code = 'AK-' + String(n).padStart(3, '0');
+    n += 1;
+  } while (records.some((r) => r.code === code));
+  meta.next = n;
+  return code;
+}
+// O código vem do banco para dois computadores não gerarem o mesmo AK-007.
+async function nextCode() {
+  if (syncOn()) {
+    try {
+      const r = await rpc('ak_next_code', { p_token: session.token });
+      if (r && r.ok && r.code) return r.code;
+    } catch {}
+  }
+  return localCode();
+}
 function relText(r) {
   if (r.relationship === 'outros' && r.otherRel) return 'Outros — ' + r.otherRel;
   return REL[r.relationship] || 'Outros';
@@ -250,6 +455,7 @@ function syncScrollLock() {
   document.body.style.overflow = (drawerId || adminOpen) ? 'hidden' : '';
 }
 function showAuth() {
+  stopSync();
   $('#app').hidden = true;
   $('#authScreen').hidden = false;
   const first = !authHasUsers;
@@ -288,6 +494,8 @@ function enterApp() {
   render();
   renderLesson();
   syncScrollLock();
+  setSyncNote();
+  startSync();
 }
 function applySettingsText() {
   $('#topSub').textContent = settings.ministry;
@@ -720,6 +928,8 @@ function removeRecord(id) {
   if (idx < 0) return;
   const rec = records[idx];
   records.splice(idx, 1);
+  // sem esta marca, o cadastro voltaria quando outro computador enviasse a lista dele
+  deleted[id] = Date.now();
   selected.delete(id);
   if (drawerId === id) closeDrawer();
   if (editingId === id) resetForm();
@@ -729,6 +939,8 @@ function removeRecord(id) {
     danger: true,
     actionLabel: 'Desfazer',
     onAction: () => {
+      delete deleted[id];
+      rec.updatedAt = Date.now();
       records.splice(Math.min(idx, records.length), 0, rec);
       saveRecords();
       render();
@@ -737,7 +949,7 @@ function removeRecord(id) {
   });
 }
 
-form.addEventListener('submit', (e) => {
+form.addEventListener('submit', async (e) => {
   e.preventDefault();
   const childName = $('#childName').value.trim();
   const guardianName = $('#guardianName').value.trim();
@@ -775,11 +987,10 @@ form.addEventListener('submit', (e) => {
   let saved;
   if (editingId) {
     saved = records.find((r) => r.id === editingId);
-    Object.assign(saved, { childName, guardianName, guardianPhone, relationship, otherRel: relationship === 'outros' ? otherRel : '', group, foodNote, hasAllergy, allergyDesc: hasAllergy ? allergyDesc : '' });
+    Object.assign(saved, { childName, guardianName, guardianPhone, relationship, otherRel: relationship === 'outros' ? otherRel : '', group, foodNote, hasAllergy, allergyDesc: hasAllergy ? allergyDesc : '', updatedAt: Date.now() });
     toast('Cadastro de ' + childName + ' atualizado.');
   } else {
-    saved = { id: uid(), code: nextCode(), createdAt: Date.now(), example: false, childName, guardianName, guardianPhone, relationship, otherRel: relationship === 'outros' ? otherRel : '', group, foodNote, hasAllergy, allergyDesc: hasAllergy ? allergyDesc : '' };
-    meta.next += 1;
+    saved = { id: uid(), code: await nextCode(), createdAt: Date.now(), updatedAt: Date.now(), example: false, childName, guardianName, guardianPhone, relationship, otherRel: relationship === 'outros' ? otherRel : '', group, foodNote, hasAllergy, allergyDesc: hasAllergy ? allergyDesc : '' };
     records.unshift(saved);
     toast(childName + ' cadastrada! Etiqueta ' + saved.code + ' pronta.');
     confetti($('#submitBtn'));
@@ -856,6 +1067,8 @@ $('#printSelected').addEventListener('click', () => {
 });
 $('#printAll').addEventListener('click', () => printRecords(filtered()));
 $('#removeExamples').addEventListener('click', () => {
+  const now = Date.now();
+  records.filter((r) => r.example).forEach((r) => { deleted[r.id] = now; });
   records = records.filter((r) => !r.example);
   saveRecords();
   render();
@@ -1579,17 +1792,21 @@ $('#lessonDelete').addEventListener('click', () => {
   if (!isTeacher()) return;
   const l = lessons[lessonTab];
   if (!l) return;
-  delete lessons[lessonTab];
+  const tab = lessonTab;
+  const key = 'lesson:' + tab;
+  delete lessons[tab];
+  deleted[key] = Date.now();
   saveLessons();
   renderLesson();
-  toast('Lição do ' + GROUPS[lessonTab].label + ' removida.', {
+  toast('Lição do ' + GROUPS[tab].label + ' removida.', {
     danger: true,
     actionLabel: 'Desfazer',
     onAction: () => {
-      lessons[lessonTab] = l;
+      delete deleted[key];
+      lessons[tab] = Object.assign({}, l, { at: Date.now() });
       saveLessons();
       renderLesson();
-      toast('Lição do ' + GROUPS[lessonTab].label + ' restaurada.');
+      toast('Lição do ' + GROUPS[tab].label + ' restaurada.');
     }
   });
 });
@@ -1609,7 +1826,6 @@ $('#filterAllergy').value = state.filter;
 $('#sortBy').value = state.sort;
 
 async function boot() {
-  seedIfNeeded();
   render();
   if (cloudReady()) {
     try {

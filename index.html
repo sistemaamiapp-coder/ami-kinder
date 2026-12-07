@@ -10,7 +10,7 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=16">
+<link rel="stylesheet" href="styles.css?v=17">
 </head>
 <body>
 
@@ -86,6 +86,7 @@
       </div>
       <div class="user-area">
         <button class="btn btn-ghost btn-sm" id="adminBtn" hidden><span data-ico="shield"></span><span class="admin-btn-text">Administração</span></button>
+        <span class="sync-note off" id="syncNote" title="Estado da sincronização entre os computadores">Salvo neste computador</span>
         <span class="user-chip" id="userChip" title="Usuário conectado">
           <span class="avatar" id="userAvatar"></span>
           <span class="user-meta"><strong id="userName"></strong><small id="userRole"></small></span>
@@ -407,7 +408,7 @@
           </label>
         </div>
         <button class="btn btn-primary" id="saveSettings"><span data-ico="check"></span>Salvar configurações</button>
-        <p class="admin-note">Contas, senhas (protegidas por hash), cadastros e configurações ficam salvos neste navegador/computador.</p>
+        <p class="admin-note">Contas e senhas ficam no banco de contas. Cadastros, ajustes e lições são sincronizados entre os computadores que entrarem na mesma conta; se a internet cair, o app guarda tudo neste computador e envia quando a conexão voltar.</p>
       </div>
     </div>
   </section>
@@ -417,6 +418,6 @@
 </div>
 <div id="print-root" aria-hidden="true"></div>
 <div id="reportRoot" aria-hidden="true"></div>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=17"></script>
 </body>
 </html>

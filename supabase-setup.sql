@@ -303,3 +303,127 @@ grant execute on function public.ak_admin_list(text) to anon, authenticated;
 grant execute on function public.ak_admin_create(text, text, text, text, text) to anon, authenticated;
 grant execute on function public.ak_admin_update(text, uuid, text, text, text, boolean, text) to anon, authenticated;
 grant execute on function public.ak_admin_delete(text, uuid) to anon, authenticated;
+
+-- ---------- dados compartilhados (vários computadores no mesmo cadastro) ----------
+-- Um documento único guarda os cadastros, os ajustes e as lições do dia.
+-- "rev" é o número da versão: quem tenta salvar com versão antiga recebe "conflito"
+-- e o app junta as mudanças antes de tentar de novo.
+create table if not exists public.ak_state (
+  id text primary key default 'shared' check (id = 'shared'),
+  rev integer not null default 1,
+  payload jsonb not null default '{}'::jsonb,
+  updated_at timestamptz not null default now(),
+  updated_by uuid references public.ak_users(id) on delete set null
+);
+alter table public.ak_state enable row level security;
+revoke all on public.ak_state from anon, authenticated;
+
+-- Contador do código da etiqueta, no servidor, para dois computadores não
+-- gerarem o mesmo AK-007.
+create table if not exists public.ak_counters (
+  key text primary key default 'code' check (key = 'code'),
+  counter integer not null default 0
+);
+alter table public.ak_counters enable row level security;
+revoke all on public.ak_counters from anon, authenticated;
+insert into public.ak_counters (key, counter) values ('code', 0) on conflict (key) do nothing;
+
+create or replace function public.ak_session_user_id(p_token text)
+returns uuid
+language sql
+security definer
+set search_path = public, extensions
+as $$
+  select s.user_id
+  from ak_sessions s
+  join ak_users u on u.id = s.user_id
+  where s.token = p_token and u.active;
+$$;
+
+create or replace function public.ak_state_get(p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  st public.ak_state;
+begin
+  if ak_session_user_id(p_token) is null then
+    return jsonb_build_object('ok', false, 'error', 'forbidden');
+  end if;
+  select * into st from ak_state where id = 'shared';
+  if not found then
+    return jsonb_build_object('ok', true, 'rev', 0, 'payload', '{}'::jsonb);
+  end if;
+  return jsonb_build_object('ok', true, 'rev', st.rev, 'payload', st.payload, 'updatedAt', st.updated_at);
+end;
+$$;
+
+create or replace function public.ak_state_put(p_token text, p_payload jsonb, p_rev integer)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  st public.ak_state;
+  who uuid;
+begin
+  who := ak_session_user_id(p_token);
+  if who is null then
+    return jsonb_build_object('ok', false, 'error', 'forbidden');
+  end if;
+  if jsonb_typeof(p_payload) <> 'object' then
+    return jsonb_build_object('ok', false, 'error', 'payload');
+  end if;
+  select * into st from ak_state where id = 'shared' for update;
+  if not found then
+    insert into ak_state (id, rev, payload, updated_by) values ('shared', 1, p_payload, who);
+    return jsonb_build_object('ok', true, 'rev', 1);
+  end if;
+  if st.rev is distinct from p_rev then
+    return jsonb_build_object('ok', false, 'error', 'conflito', 'rev', st.rev, 'payload', st.payload);
+  end if;
+  update ak_state set rev = st.rev + 1, payload = p_payload, updated_by = who where id = 'shared';
+  return jsonb_build_object('ok', true, 'rev', st.rev + 1);
+end;
+$$;
+
+create or replace function public.ak_next_code(p_token text)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  next_n integer;
+  doc_max integer;
+begin
+  if ak_session_user_id(p_token) is null then
+    return jsonb_build_object('ok', false, 'error', 'forbidden');
+  end if;
+  -- maior código já existente no cadastro compartilhado: os códigos antigos
+  -- foram gerados no computador de cada um e o contador começa em zero.
+  select coalesce(max(case when length(d) <= 6 then d::int end), 0)
+    into doc_max
+  from (
+    select substring(coalesce(r ->> 'code', '') from '[0-9]+$') as d
+    from public.ak_state st
+    cross join lateral jsonb_array_elements(
+      case when jsonb_typeof(st.payload -> 'records') = 'array'
+           then st.payload -> 'records' else '[]'::jsonb end) as r
+    where st.id = 'shared'
+  ) s;
+  insert into ak_counters (key, counter) values ('code', doc_max) on conflict (key) do nothing;
+  update ak_counters
+     set counter = greatest(counter, doc_max) + 1
+   where key = 'code'
+ returning counter into next_n;
+  return jsonb_build_object('ok', true, 'code', 'AK-' || lpad(next_n::text, 3, '0'));
+end;
+$$;
+
+grant execute on function public.ak_state_get(text) to anon, authenticated;
+grant execute on function public.ak_state_put(text, jsonb, integer) to anon, authenticated;
+grant execute on function public.ak_next_code(text) to anon, authenticated;
