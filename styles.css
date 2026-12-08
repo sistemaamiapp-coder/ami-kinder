@@ -76,6 +76,9 @@ svg{display:block}
 .sync-note.ok{background:#e7f4da;border-color:#cfe6bb;color:var(--green-900)}
 .sync-note.bad{background:#fdeaea;border-color:#f5c6c6;color:var(--red-dark)}
 .sync-note.off{background:#f4f4f4;border-color:#e2e2e2;color:var(--muted)}
+/* cópia fora do endereço oficial: fica visível o tempo todo, não é um aviso que se dispensa */
+.copy-warning{margin:0;padding:9px 18px;background:#fff4d6;border-bottom:1px solid #f0d29a;color:#7a4b00;font-size:.82rem;font-weight:700;line-height:1.4}
+.copy-warning a{color:#8a4b00;text-decoration:underline;overflow-wrap:anywhere}
 .user-chip{display:flex;align-items:center;gap:8px;background:#f1f8e9;border:1px solid var(--line);border-radius:999px;padding:4px 12px 4px 5px}
 .avatar{width:30px;height:30px;border-radius:50%;display:grid;place-items:center;color:#fff;font-weight:900;font-size:.72rem;background:linear-gradient(135deg,var(--green-600),var(--leaf));flex:none}
 .avatar.av-admin{background:linear-gradient(135deg,var(--purple),#b07cf7)}

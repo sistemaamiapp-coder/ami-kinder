@@ -279,6 +279,18 @@ function setSyncNote(msg) {
   el.className = 'sync-note ok';
   el.textContent = 'Sincronizado às ' + t;
 }
+// A cópia antiga em /amikinderapp e o atalho que abre o arquivo local dão a
+// impressão de dados perdidos: cada um guarda o seu cadastro no seu próprio endereço.
+const OFFICIAL_URL = 'https://sistemaamiapp-coder.github.io/ami-kinder/';
+function isOfficialHost() {
+  return (location.origin + location.pathname).indexOf(OFFICIAL_URL.replace(/\/$/, '')) === 0;
+}
+function showCopyWarning() {
+  const el = $('#copyWarning');
+  if (!el) return;
+  el.hidden = isOfficialHost();
+  if (!el.hidden && $('#officialLink')) $('#officialLink').href = OFFICIAL_URL;
+}
 async function syncRound() {
   if (!syncOn() || syncBusy) return;
   syncBusy = true;
@@ -494,6 +506,7 @@ function enterApp() {
   render();
   renderLesson();
   syncScrollLock();
+  showCopyWarning();
   setSyncNote();
   startSync();
 }
@@ -1826,6 +1839,7 @@ $('#filterAllergy').value = state.filter;
 $('#sortBy').value = state.sort;
 
 async function boot() {
+  showCopyWarning();
   render();
   if (cloudReady()) {
     try {

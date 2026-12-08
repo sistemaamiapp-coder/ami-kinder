@@ -25,8 +25,10 @@ $bw.Dispose(); $ico.Dispose()
 $desktop = [Environment]::GetFolderPath('Desktop')
 $ws = New-Object -ComObject WScript.Shell
 $lnk = $ws.CreateShortcut("$desktop\Credenciamento AMi Kinder.lnk")
-$lnk.TargetPath = "$root\index.html"
+# O atalho abre o endereço publicado, nunca o arquivo local: a cópia local tem
+# armazenamento próprio e os cadastros dela não aparecem nos outros computadores.
+$lnk.TargetPath = "https://sistemaamiapp-coder.github.io/ami-kinder/"
 $lnk.IconLocation = "$root\assets\ami-kinder.ico, 0"
-$lnk.Description = "Cadastro de criancas e etiquetas 100x30 mm"
+$lnk.Description = "Credenciamento AMi Kinder (sistema online, sincronizado)"
 $lnk.Save()
-Write-Host "shortcut-created: $desktop\Credenciamento AMi Kinder.lnk"
+Write-Host "shortcut-created: $desktop\Credenciamento AMi Kinder.lnk -> $($lnk.TargetPath)"
