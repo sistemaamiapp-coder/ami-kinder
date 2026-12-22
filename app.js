@@ -62,7 +62,8 @@ function cloudError(r) {
     lastadmin: 'Este é o único administrador ativo. Promova outro administrador antes de alterá-lo.',
     forbidden: 'Sua sessão expirou. Entre novamente.',
     notfound: 'Usuário não encontrado. Atualize a lista e tente de novo.',
-    exists: 'Já existe uma conta cadastrada.'
+    exists: 'Já existe uma conta cadastrada.',
+    desligado: 'O credenciamento está desligado por quem administra o sistema.'
   };
   return (r && map[r.error]) || 'Não foi possível concluir. Tente novamente.';
 }
@@ -97,7 +98,7 @@ function cloudPing(force) {
   cloudLastPing = now;
   rpc('ak_public_state').catch(() => {});
 }
-document.addEventListener('visibilitychange', () => { if (!document.hidden) { cloudPing(); syncRound(); } });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) { cloudPing(); if (siteOff) checkSwitch(); else syncRound(); } });
 setInterval(() => cloudPing(), 6 * 60 * 60 * 1000);
 
 /* ---------- storage ---------- */
@@ -291,6 +292,56 @@ function showCopyWarning() {
   el.hidden = isOfficialHost();
   if (!el.hidden && $('#officialLink')) $('#officialLink').href = OFFICIAL_URL;
 }
+/* ---------- interruptor: o painel de controle desliga e religa tudo ---------- */
+let siteOff = false;
+let offTimer = 0;
+function offStamp(msg) {
+  const el = $('#offWhen');
+  if (!el) return;
+  const t = new Date().toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' });
+  el.textContent = (msg || 'Última verificação') + ' às ' + t + '.';
+}
+function showOff() {
+  if (siteOff) { offStamp(); return; }
+  siteOff = true;
+  stopSync();
+  $('#app').hidden = true;
+  $('#authScreen').hidden = true;
+  $('#offScreen').hidden = false;
+  offStamp();
+  offTimer = setInterval(checkSwitch, 30000);
+}
+function hideOff() {
+  siteOff = false;
+  clearInterval(offTimer);
+  offTimer = 0;
+  const el = $('#offScreen');
+  if (el) el.hidden = true;
+  if (currentUser()) enterApp();
+  else showAuth();
+}
+// Pergunta ao banco como o interruptor está. Sem resposta, deixa como está:
+// uma queda de rede não pode religar o sistema na tela de quem está usando.
+async function checkSwitch() {
+  if (!cloudReady()) return false;
+  let st = null;
+  try {
+    st = await rpc('ak_public_state');
+  } catch {
+    return siteOff;
+  }
+  if (!st || typeof st.disabled !== 'boolean') return siteOff;
+  if (st.disabled) showOff();
+  else if (siteOff) hideOff();
+  return st.disabled;
+}
+$('#offRetry').addEventListener('click', async () => {
+  const btn = $('#offRetry');
+  btn.disabled = true;
+  const off = await checkSwitch();
+  btn.disabled = false;
+  offStamp(off ? 'Continua desligado, verificado' : 'Religado, verificado');
+});
 async function syncRound() {
   if (!syncOn() || syncBusy) return;
   syncBusy = true;
@@ -298,6 +349,7 @@ async function syncRound() {
     for (let attempt = 0; attempt < 2; attempt++) {
       const g = await rpc('ak_state_get', { p_token: session.token });
       if (!g || !g.ok) {
+        if (g && g.error === 'desligado') { showOff(); return; }
         setSyncNote(g && g.error === 'forbidden' ? 'Sem permissão para sincronizar' : 'Não foi possível ler o banco');
         return;
       }
@@ -316,6 +368,7 @@ async function syncRound() {
           applyDoc(mergeDocs(syncDoc(), p.payload));
           continue;
         }
+        if (p && p.error === 'desligado') { showOff(); return; }
         setSyncNote('O banco recusou o salvamento');
         return;
       }
@@ -547,6 +600,7 @@ $('#loginForm').addEventListener('submit', async (e) => {
     const r = await rpc('ak_login', { p_email: uname, p_pass: pass });
     if (!r || !r.ok) {
       authConnError = false;
+      if (r && r.error === 'desligado') { showOff(); return; }
       return fail(r && r.error === 'inactive' ? 'Usuário desativado. Fale com um administrador.' : 'E-mail ou senha incorretos.');
     }
     session = { token: r.token, user: r.user };
@@ -1847,6 +1901,7 @@ async function boot() {
       authHasUsers = !!(st && st.hasUsers);
       authConnError = false;
       authConnReason = '';
+      if (st && st.disabled) { showOff(); return; }
     } catch (e) {
       authConnError = true;
       authConnReason = cloudMessage(e);

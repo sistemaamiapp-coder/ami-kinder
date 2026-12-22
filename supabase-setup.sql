@@ -27,6 +27,29 @@ alter table public.ak_sessions enable row level security;
 revoke all on public.ak_users from anon, authenticated;
 revoke all on public.ak_sessions from anon, authenticated;
 
+-- ---------- interruptor: desliga o sistema sem apagar nada ----------
+-- "disabled" faz login e gravação recusarem; os cadastros continuam intactos e
+-- tudo volta exatamente como estava quando o interruptor é ligado de novo.
+create table if not exists public.ak_switch (
+  id integer primary key default 1 check (id = 1),
+  control_key text,
+  disabled boolean not null default false,
+  changed_at timestamptz
+);
+alter table public.ak_switch enable row level security;
+revoke all on public.ak_switch from anon, authenticated;
+insert into public.ak_switch (id) values (1) on conflict (id) do nothing;
+
+create or replace function public.ak_is_off()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public, extensions
+as $$
+  select coalesce((select disabled from ak_switch where id = 1), false);
+$$;
+
 create or replace function public.ak_user_json(u public.ak_users)
 returns jsonb
 language sql
@@ -60,7 +83,7 @@ language sql
 security definer
 set search_path = public, extensions
 as $$
-  select jsonb_build_object('hasUsers', exists (select 1 from ak_users));
+  select jsonb_build_object('hasUsers', exists (select 1 from ak_users), 'disabled', ak_is_off());
 $$;
 
 create or replace function public.ak_bootstrap(p_name text, p_email text, p_pass text)
@@ -73,6 +96,9 @@ declare
   new_user public.ak_users;
   new_token text;
 begin
+  if ak_is_off() then
+    return jsonb_build_object('ok', false, 'error', 'desligado');
+  end if;
   if exists (select 1 from ak_users) then
     return jsonb_build_object('ok', false, 'error', 'exists');
   end if;
@@ -103,6 +129,9 @@ declare
   u public.ak_users;
   new_token text;
 begin
+  if ak_is_off() then
+    return jsonb_build_object('ok', false, 'error', 'desligado');
+  end if;
   select * into u
   from ak_users
   where lower(email) = lower(btrim(coalesce(p_email, '')))
@@ -349,6 +378,9 @@ as $$
 declare
   st public.ak_state;
 begin
+  if ak_is_off() then
+    return jsonb_build_object('ok', false, 'error', 'desligado');
+  end if;
   if ak_session_user_id(p_token) is null then
     return jsonb_build_object('ok', false, 'error', 'forbidden');
   end if;
@@ -370,6 +402,9 @@ declare
   st public.ak_state;
   who uuid;
 begin
+  if ak_is_off() then
+    return jsonb_build_object('ok', false, 'error', 'desligado');
+  end if;
   who := ak_session_user_id(p_token);
   if who is null then
     return jsonb_build_object('ok', false, 'error', 'forbidden');
@@ -400,6 +435,9 @@ declare
   next_n integer;
   doc_max integer;
 begin
+  if ak_is_off() then
+    return jsonb_build_object('ok', false, 'error', 'desligado');
+  end if;
   if ak_session_user_id(p_token) is null then
     return jsonb_build_object('ok', false, 'error', 'forbidden');
   end if;
@@ -427,3 +465,56 @@ $$;
 grant execute on function public.ak_state_get(text) to anon, authenticated;
 grant execute on function public.ak_state_put(text, jsonb, integer) to anon, authenticated;
 grant execute on function public.ak_next_code(text) to anon, authenticated;
+
+-- ---------- painel de controle (arquivo controle-site.html) ----------
+-- Status é público: só diz se está ligado, quando mudou e quando foi a última
+-- gravação. Nenhum nome de criança aparece aqui.
+create or replace function public.ak_site_switch()
+returns jsonb
+language sql
+stable
+security definer
+set search_path = public, extensions
+as $$
+  select jsonb_build_object(
+    'disabled', s.disabled,
+    'hasKey', coalesce(length(btrim(s.control_key)) > 0, false),
+    'changedAt', s.changed_at,
+    'savedAt', (select st.updated_at from ak_state st where st.id = 'shared'),
+    'hasUsers', exists (select 1 from ak_users)
+  )
+  from ak_switch s
+  where s.id = 1;
+$$;
+
+-- Quem desliga é quem tem a chave de controle, não quem tem a chave pública.
+create or replace function public.ak_toggle_site(p_key text, p_disabled boolean)
+returns jsonb
+language plpgsql
+security definer
+set search_path = public, extensions
+as $$
+declare
+  have text;
+begin
+  select control_key into have from ak_switch where id = 1;
+  if have is null or length(btrim(have)) = 0 then
+    return jsonb_build_object('ok', false, 'error', 'chave_nao_configurada');
+  end if;
+  if p_key is null or length(btrim(p_key)) = 0 then
+    return jsonb_build_object('ok', false, 'error', 'chave_ausente');
+  end if;
+  if btrim(p_key) <> have then
+    return jsonb_build_object('ok', false, 'error', 'chave_invalida');
+  end if;
+  update ak_switch set disabled = p_disabled, changed_at = now() where id = 1;
+  return jsonb_build_object('ok', true, 'disabled', p_disabled);
+end;
+$$;
+
+grant execute on function public.ak_site_switch() to anon, authenticated;
+grant execute on function public.ak_toggle_site(text, boolean) to anon, authenticated;
+
+-- Para definir a sua chave de controle, rode no SQL Editor (troque o texto):
+-- update ak_switch set control_key = 'escolha-uma-palavra' where id = 1;
+-- Para conferir depois: select disabled, changed_at from ak_switch where id = 1;

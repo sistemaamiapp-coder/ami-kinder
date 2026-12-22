@@ -10,9 +10,20 @@
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Baloo+2:wght@600;700;800&family=Nunito:wght@400;600;700;800;900&display=swap" rel="stylesheet">
-<link rel="stylesheet" href="styles.css?v=18">
+<link rel="stylesheet" href="styles.css?v=19">
 </head>
 <body>
+
+<div class="off-screen" id="offScreen" hidden>
+  <div class="off-card">
+    <span class="off-badge">Interruptor desligado</span>
+    <h2 class="off-title">O credenciamento está pausado agora</h2>
+    <p class="off-text">Quem administra o sistema desligou o credenciamento neste momento. Nenhum cadastro foi apagado: ao religar, tudo volta exatamente como estava, inclusive a sua conta.</p>
+    <p class="off-who">Fale com o responsável pelo ministério infantil para religar.</p>
+    <button class="btn btn-primary" id="offRetry" type="button">Verificar de novo</button>
+    <p class="off-when" id="offWhen"></p>
+  </div>
+</div>
 
 <div id="authScreen" class="auth">
   <div class="auth-card">
@@ -420,6 +431,6 @@
 </div>
 <div id="print-root" aria-hidden="true"></div>
 <div id="reportRoot" aria-hidden="true"></div>
-<script src="app.js?v=18"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>
