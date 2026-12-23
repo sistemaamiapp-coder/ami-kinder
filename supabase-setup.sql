@@ -129,9 +129,8 @@ declare
   u public.ak_users;
   new_token text;
 begin
-  if ak_is_off() then
-    return jsonb_build_object('ok', false, 'error', 'desligado');
-  end if;
+  -- O login continua funcionando com o sistema desligado de propósito: é pelo
+  -- login que o administrador entra no painel e religa.
   select * into u
   from ak_users
   where lower(email) = lower(btrim(coalesce(p_email, '')))
@@ -466,55 +465,53 @@ grant execute on function public.ak_state_get(text) to anon, authenticated;
 grant execute on function public.ak_state_put(text, jsonb, integer) to anon, authenticated;
 grant execute on function public.ak_next_code(text) to anon, authenticated;
 
--- ---------- painel de controle (arquivo controle-site.html) ----------
--- Status é público: só diz se está ligado, quando mudou e quando foi a última
--- gravação. Nenhum nome de criança aparece aqui.
-create or replace function public.ak_site_switch()
+-- ---------- painel de controle (página controle/ do próprio site) ----------
+-- Quem liga e desliga é quem entra como administrador no sistema, com a mesma
+-- conta do app: não existe chave extra. O status só mostra o estado e as datas;
+-- nenhum nome de criança aparece aqui.
+create or replace function public.ak_site_switch(p_token text)
 returns jsonb
 language sql
 stable
 security definer
 set search_path = public, extensions
 as $$
-  select jsonb_build_object(
-    'disabled', s.disabled,
-    'hasKey', coalesce(length(btrim(s.control_key)) > 0, false),
-    'changedAt', s.changed_at,
-    'savedAt', (select st.updated_at from ak_state st where st.id = 'shared'),
-    'hasUsers', exists (select 1 from ak_users)
-  )
+  select case when ak_session_admin(p_token) is null then
+      jsonb_build_object('ok', false, 'error', 'forbidden')
+    else
+      jsonb_build_object(
+        'ok', true,
+        'disabled', s.disabled,
+        'changedAt', s.changed_at,
+        'savedAt', (select st.updated_at from ak_state st where st.id = 'shared'),
+        'who', (select u.name from ak_users u where u.id = ak_session_admin(p_token))
+      )
+    end
   from ak_switch s
   where s.id = 1;
 $$;
 
--- Quem desliga é quem tem a chave de controle, não quem tem a chave pública.
-create or replace function public.ak_toggle_site(p_key text, p_disabled boolean)
+-- Sem administrador logado, ninguém desliga nem religa.
+create or replace function public.ak_toggle_site(p_token text, p_disabled boolean)
 returns jsonb
 language plpgsql
 security definer
 set search_path = public, extensions
 as $$
-declare
-  have text;
 begin
-  select control_key into have from ak_switch where id = 1;
-  if have is null or length(btrim(have)) = 0 then
-    return jsonb_build_object('ok', false, 'error', 'chave_nao_configurada');
-  end if;
-  if p_key is null or length(btrim(p_key)) = 0 then
-    return jsonb_build_object('ok', false, 'error', 'chave_ausente');
-  end if;
-  if btrim(p_key) <> have then
-    return jsonb_build_object('ok', false, 'error', 'chave_invalida');
+  if ak_session_admin(p_token) is null then
+    return jsonb_build_object('ok', false, 'error', 'forbidden');
   end if;
   update ak_switch set disabled = p_disabled, changed_at = now() where id = 1;
   return jsonb_build_object('ok', true, 'disabled', p_disabled);
 end;
 $$;
 
-grant execute on function public.ak_site_switch() to anon, authenticated;
+grant execute on function public.ak_site_switch(text) to anon, authenticated;
 grant execute on function public.ak_toggle_site(text, boolean) to anon, authenticated;
 
--- Para definir a sua chave de controle, rode no SQL Editor (troque o texto):
--- update ak_switch set control_key = 'escolha-uma-palavra' where id = 1;
--- Para conferir depois: select disabled, changed_at from ak_switch where id = 1;
+-- A chave de controle não é mais usada: quem desliga é a conta que entra como
+-- administradora, e essa conta já está protegida por senha.
+alter table public.ak_switch drop column if exists control_key;
+
+-- Para conferir o estado a qualquer hora: select disabled, changed_at from ak_switch where id = 1;

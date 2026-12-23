@@ -607,6 +607,7 @@ $('#loginForm').addEventListener('submit', async (e) => {
     saveSession();
     authHasUsers = true;
     enterApp();
+    checkSwitch();
     toast('Bem-vindo(a), ' + r.user.name + '!');
   } catch (e) {
     authConnError = true;

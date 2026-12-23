@@ -3,6 +3,3 @@ shots/
 Thumbs.db
 .DS_Store
 node_modules/
-# painel de controle: só código, mas fica no computador de quem administra —
-# publicado, daria a qualquer pessoa o endereço exato do interruptor.
-controle-site.html
