@@ -157,6 +157,11 @@ input:focus{border-color:var(--gold)}
         setStatus('on', 'Site ativo', 'Todos os usuários podem acessar normalmente.' + (hora(st.savedAt) ? ' Última gravação em ' + hora(st.savedAt) + '.' : ''));
       }
       return true;
+    }).catch(function (e) {
+      setStatus('', 'Não verificado', /cloud-4\d\d/.test(String(e.message))
+        ? 'O banco ainda não tem o painel de controle. Rode o supabase-setup.sql no SQL Editor do Supabase.'
+        : 'Sem conexão com o banco de contas. Verifique a internet.');
+      return false;
     });
   }
 
@@ -221,7 +226,7 @@ input:focus{border-color:var(--gold)}
   $('btnCheck').addEventListener('click', function () {
     setMsg('Verificando…');
     loadStatus().then(function (ok) {
-      if (ok) setMsg('Estado atualizado.', 'ok');
+      if (ok) setMsg('Estado atualizado.', 'ok'); else setMsg('');
     });
   });
   $('btnOff').addEventListener('click', function () { toggle(true); });
